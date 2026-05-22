@@ -1,0 +1,149 @@
+{
+  "name": "4 - Monitorización Disco",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 30 }]
+        }
+      },
+      "id": "disk-001",
+      "name": "Cada 30 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://paraisa.dedaniel.com/metrics.php",
+        "options": {}
+      },
+      "id": "disk-002",
+      "name": "Obtener métricas disco",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-disk-critical",
+              "leftValue": "={{ $json.disk_percent }}",
+              "rightValue": 90,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "disk-003",
+      "name": "Disco > 90%?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "isaclirus@gmail.com",
+        "toEmail": "isaclirus@gmail.com",
+        "subject": "🔴 CRÍTICO: Disco al {{ $json.disk_percent }}% en {{ $json.hostname }}",
+        "emailType": "text",
+        "message": "🔴 DISCO CRÍTICO — Espacio casi agotado\n\nUso de disco: {{ $json.disk_percent }}%\nEspacio libre: {{ $json.disk_free_gb }} GB de {{ $json.disk_total_gb }} GB\nServidor: {{ $json.hostname }}\nFecha: {{ $json.timestamp }}\n\nLibera espacio inmediatamente."
+      },
+      "id": "disk-004",
+      "name": "Email Disco Crítico",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [660, 120],
+      "credentials": { "smtp": { "id": "smtp-creds", "name": "Gmail SMTP" } }
+    },
+    {
+      "parameters": {
+        "chatId": "TELEGRAM_CHAT_ID",
+        "text": "🔴 *DISCO CRÍTICO* — {{ $json.disk_percent }}% usado\n\nLibre: {{ $json.disk_free_gb }} GB\nServidor: {{ $json.hostname }}\nFecha: {{ $json.timestamp }}\n\n¡Libera espacio YA!",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "disk-005",
+      "name": "Telegram Disco Crítico",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.1,
+      "position": [880, 120],
+      "credentials": { "telegramApi": { "id": "telegram-creds", "name": "Telegram Bot" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-disk-warning",
+              "leftValue": "={{ $json.disk_percent }}",
+              "rightValue": 80,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "disk-006",
+      "name": "Disco > 80%?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 340]
+    },
+    {
+      "parameters": {
+        "fromEmail": "isaclirus@gmail.com",
+        "toEmail": "isaclirus@gmail.com",
+        "subject": "🟡 AVISO: Disco al {{ $json.disk_percent }}% en {{ $json.hostname }}",
+        "emailType": "text",
+        "message": "🟡 DISCO — Espacio bajo\n\nUso de disco: {{ $json.disk_percent }}%\nEspacio libre: {{ $json.disk_free_gb }} GB de {{ $json.disk_total_gb }} GB\nServidor: {{ $json.hostname }}\nFecha: {{ $json.timestamp }}\n\nConsidera liberar espacio pronto."
+      },
+      "id": "disk-007",
+      "name": "Email Disco Aviso",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 340],
+      "credentials": { "smtp": { "id": "smtp-creds", "name": "Gmail SMTP" } }
+    },
+    {
+      "parameters": {},
+      "id": "disk-008",
+      "name": "Disco OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [880, 540]
+    }
+  ],
+  "connections": {
+    "Cada 30 minutos": {
+      "main": [[{ "node": "Obtener métricas disco", "type": "main", "index": 0 }]]
+    },
+    "Obtener métricas disco": {
+      "main": [[{ "node": "Disco > 90%?", "type": "main", "index": 0 }]]
+    },
+    "Disco > 90%?": {
+      "main": [
+        [{ "node": "Email Disco Crítico", "type": "main", "index": 0 }],
+        [{ "node": "Disco > 80%?",       "type": "main", "index": 0 }]
+      ]
+    },
+    "Email Disco Crítico": {
+      "main": [[{ "node": "Telegram Disco Crítico", "type": "main", "index": 0 }]]
+    },
+    "Disco > 80%?": {
+      "main": [
+        [{ "node": "Email Disco Aviso", "type": "main", "index": 0 }],
+        [{ "node": "Disco OK",          "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "monitorización" }]
+}

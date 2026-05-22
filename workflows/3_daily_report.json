@@ -1,0 +1,112 @@
+{
+  "name": "3 - Informe Diario del Servidor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 8 * * *" }]
+        }
+      },
+      "id": "report-001",
+      "name": "Cada día a las 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://paraisa.dedaniel.com/metrics.php",
+        "options": { "timeout": 10000 }
+      },
+      "id": "report-002",
+      "name": "Obtener métricas del servidor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COUNT(*) AS total_errors, MAX(error_date) AS last_error FROM web_errors WHERE error_date > NOW() - INTERVAL '24 hours'"
+      },
+      "id": "report-003",
+      "name": "Errores últimas 24h",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [440, 300],
+      "credentials": { "postgres": { "id": "postgres-creds", "name": "PostgreSQL n8n" } }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-errors",
+              "leftValue": "={{ $json.total_errors }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "report-004",
+      "name": "¿Hubo errores?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "isaclirus@gmail.com",
+        "toEmail": "isaclirus@gmail.com",
+        "subject": "📊 Informe Diario — {{ $now.toFormat('dd/MM/yyyy') }} — ⚠️ {{ $('Errores últimas 24h').item.json.total_errors }} errores",
+        "emailType": "text",
+        "message": "📊 INFORME DIARIO DEL SERVIDOR — {{ $now.toFormat('dd/MM/yyyy') }}\n\n🖥️ ESTADO DEL SERVIDOR\n  CPU actual: {{ $('Obtener métricas del servidor').item.json.cpu }}%\n  Disco usado: {{ $('Obtener métricas del servidor').item.json.disk_percent }}%\n  Disco libre: {{ $('Obtener métricas del servidor').item.json.disk_free_gb }} GB\n  Hostname: {{ $('Obtener métricas del servidor').item.json.hostname }}\n\n🔴 ERRORES WEB (últimas 24h)\n  Total errores: {{ $json.total_errors }}\n  Último error: {{ $json.last_error }}\n\nRevisa el servidor."
+      },
+      "id": "report-005",
+      "name": "Informe con errores",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 160],
+      "credentials": { "smtp": { "id": "smtp-creds", "name": "Gmail SMTP" } }
+    },
+    {
+      "parameters": {
+        "fromEmail": "isaclirus@gmail.com",
+        "toEmail": "isaclirus@gmail.com",
+        "subject": "✅ Informe Diario — {{ $now.toFormat('dd/MM/yyyy') }} — Todo OK",
+        "emailType": "text",
+        "message": "📊 INFORME DIARIO DEL SERVIDOR — {{ $now.toFormat('dd/MM/yyyy') }}\n\n🖥️ ESTADO DEL SERVIDOR\n  CPU actual: {{ $('Obtener métricas del servidor').item.json.cpu }}%\n  Disco usado: {{ $('Obtener métricas del servidor').item.json.disk_percent }}%\n  Disco libre: {{ $('Obtener métricas del servidor').item.json.disk_free_gb }} GB\n  Hostname: {{ $('Obtener métricas del servidor').item.json.hostname }}\n\n✅ Sin errores web en las últimas 24 horas."
+      },
+      "id": "report-006",
+      "name": "Informe sin errores",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [880, 440],
+      "credentials": { "smtp": { "id": "smtp-creds", "name": "Gmail SMTP" } }
+    }
+  ],
+  "connections": {
+    "Cada día a las 8:00": {
+      "main": [[{ "node": "Obtener métricas del servidor", "type": "main", "index": 0 }]]
+    },
+    "Obtener métricas del servidor": {
+      "main": [[{ "node": "Errores últimas 24h", "type": "main", "index": 0 }]]
+    },
+    "Errores últimas 24h": {
+      "main": [[{ "node": "¿Hubo errores?", "type": "main", "index": 0 }]]
+    },
+    "¿Hubo errores?": {
+      "main": [
+        [{ "node": "Informe con errores",  "type": "main", "index": 0 }],
+        [{ "node": "Informe sin errores",  "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "informe" }]
+}

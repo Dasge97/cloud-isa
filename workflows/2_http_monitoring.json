@@ -1,0 +1,108 @@
+{
+  "name": "2 - Monitorización Web HTTP",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 1 }]
+        }
+      },
+      "id": "http-001",
+      "name": "Cada 1 minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://paraisa.dedaniel.com",
+        "options": {
+          "response": { "response": { "fullResponse": true } },
+          "timeout": 10000
+        }
+      },
+      "id": "http-002",
+      "name": "GET paraisa.dedaniel.com",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-status",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": { "type": "number", "operation": "notEquals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "http-003",
+      "name": "¿Código != 200?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "isaclirus@gmail.com",
+        "toEmail": "isaclirus@gmail.com",
+        "subject": "🔴 ERROR WEB: paraisa.dedaniel.com responde {{ $json.statusCode }}",
+        "emailType": "text",
+        "message": "⚠️ El servicio web ha fallado\n\nURL: https://paraisa.dedaniel.com\nCódigo de respuesta: {{ $json.statusCode }}\nFecha: {{ $now.toISO() }}\n\nRevisa el servidor inmediatamente."
+      },
+      "id": "http-004",
+      "name": "Email Error Web",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [660, 160],
+      "credentials": { "smtp": { "id": "smtp-creds", "name": "Gmail SMTP" } }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO web_errors (error_date, status_code, comments) VALUES (NOW(), {{ $json.statusCode }}, 'Error detectado por monitorización automática n8n')"
+      },
+      "id": "http-005",
+      "name": "Registrar error en BD",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [880, 160],
+      "credentials": { "postgres": { "id": "postgres-creds", "name": "PostgreSQL n8n" } }
+    },
+    {
+      "parameters": {},
+      "id": "http-006",
+      "name": "Web OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [660, 440]
+    }
+  ],
+  "connections": {
+    "Cada 1 minuto": {
+      "main": [[{ "node": "GET paraisa.dedaniel.com", "type": "main", "index": 0 }]]
+    },
+    "GET paraisa.dedaniel.com": {
+      "main": [[{ "node": "¿Código != 200?", "type": "main", "index": 0 }]]
+    },
+    "¿Código != 200?": {
+      "main": [
+        [{ "node": "Email Error Web", "type": "main", "index": 0 }],
+        [{ "node": "Web OK",          "type": "main", "index": 0 }]
+      ]
+    },
+    "Email Error Web": {
+      "main": [[{ "node": "Registrar error en BD", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "monitorización" }]
+}
